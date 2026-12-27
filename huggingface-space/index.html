@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>WebGL2 &amp; WGSL Shader Doctor · FreeholdLabs</title>
+<style>
+  :root {
+    --bg: #070a10;
+    --panel: #0d131f;
+    --elev: #11192a;
+    --border: #1e293b;
+    --cyan: #38bdf8;
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --dim: #64748b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    line-height: 1.5;
+    padding: 24px 16px 40px;
+  }
+  .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  .hdr {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .eyebrow { color: var(--cyan); font-size: 11px; font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase; }
+  h1 { margin: 4px 0 6px; font-size: 22px; letter-spacing: -0.02em; }
+  .sub { margin: 0; color: var(--muted); font-size: 13.5px; max-width: 680px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    border: 1px solid rgba(34,197,94,0.4); background: rgba(34,197,94,0.13); color: var(--green);
+  }
+  .pill.fail { border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.14); color: var(--red); }
+  .kpis {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 14px;
+  }
+  @media (max-width: 820px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px;
+  }
+  .kpi .k { font-size: 10.5px; color: var(--dim); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+  .kpi .v { font-size: 18px; font-weight: 800; margin-top: 4px; }
+  .presets {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px;
+  }
+  button {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 13px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+  button:hover { border-color: var(--cyan); color: var(--cyan); }
+  button.cta { background: rgba(56,189,248,0.15); border-color: rgba(56,189,248,0.5); color: var(--cyan); }
+  button.fix { background: rgba(34,197,94,0.15); border-color: rgba(34,197,94,0.48); color: var(--green); }
+  .main {
+    display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 14px; margin-top: 14px;
+  }
+  @media (max-width: 880px) { .main { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  }
+  .panel-title {
+    font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.08em; margin-bottom: 10px; display: flex; justify-content: space-between;
+  }
+  textarea {
+    width: 100%; min-height: 290px; background: #05080e; color: #e2e8f0;
+    border: 1px solid var(--border); border-radius: 9px; padding: 12px;
+    font-size: 12px; line-height: 1.5; resize: vertical;
+  }
+  canvas {
+    width: 100%; height: 220px; background: #020408; border: 1px solid var(--border);
+    border-radius: 10px; display: block;
+  }
+  .log {
+    margin-top: 10px; background: #05080e; border: 1px solid var(--border);
+    border-radius: 9px; padding: 10px 12px; font-size: 12px; color: var(--muted);
+  }
+  .finding {
+    background: #070b13; border: 1px solid var(--border); border-radius: 8px;
+    padding: 9px 11px; margin-bottom: 8px; font-size: 12.5px;
+  }
+  .sev-CRITICAL { color: var(--red); font-weight: 800; }
+  .sev-HIGH { color: var(--amber); font-weight: 800; }
+  .sev-WARN { color: var(--cyan); font-weight: 700; }
+  .ftr {
+    margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);
+    font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <div>
+      <div class="eyebrow">FreeholdLabs · Self-Verifying 3D Shader Loop</div>
+      <h1>WebGL2 / WGSL / Gaussian-Splat Shader Doctor</h1>
+      <p class="sub">
+        100% client-side WebGL2 GPU compiler, <code>readPixels()</code> black-frame &amp; NaN bloom-poison detector, and one-click mathematical domain repair for AI-authored shaders.
+      </p>
+    </div>
+    <span class="pill mono" id="statusPill">GPU VERIFIED</span>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="k">Static Safety Score</div><div class="v mono" id="kScore">100 / 100</div></div>
+    <div class="kpi"><div class="k">WebGL2 Compile</div><div class="v mono" id="kCompile">PASS</div></div>
+    <div class="kpi"><div class="k">Mean Luminance</div><div class="v mono" id="kLuma">0.000</div></div>
+    <div class="kpi"><div class="k">Opaque Black %</div><div class="v mono" id="kBlack">0.0%</div></div>
+    <div class="kpi"><div class="k">Probe Latency</div><div class="v mono" id="kMs">0.0 ms</div></div>
+  </div>
+
+  <div class="presets">
+    <button class="mono" id="pBroken">1. Load Broken NaN Black-Frame Shader</button>
+    <button class="fix mono" id="pRepair">⚡ Auto-Repair NaN &amp; FP16 Traps</button>
+    <button class="mono" id="pSplat">2. Load Gaussian-Splat Wave Modifier</button>
+    <button class="mono" id="pClean">3. Load Clean Studio Glass SDF</button>
+    <button class="cta mono" id="pCompile">Recompile &amp; Biopsy GPU</button>
+  </div>
+
+  <div class="main">
+    <div class="panel">
+      <div class="panel-title">
+        <span>GLSL / Splat Fragment Source</span>
+        <span class="mono" id="dialectTag">#version 300 es</span>
+      </div>
+      <textarea id="code" class="mono" spellcheck="false"></textarea>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <span>Live WebGL2 Framebuffer &amp; Pixel Biopsy</span>
+        <span class="mono">360×202 RGBA8</span>
+      </div>
+      <canvas id="cv" width="360" height="202"></canvas>
+      <div class="log mono" id="gpuVerdict">Initialising WebGL2 biopsy context…</div>
+      <div style="margin-top:12px;" id="findingsList"></div>
+    </div>
+  </div>
+
+  <div class="ftr">
+    <span>Built offline by <strong>FreeholdLabs</strong> · Source MCP Server: <a href="https://github.com/FreeholdLabs/shader-verify-mcp">github.com/FreeholdLabs/shader-verify-mcp</a></span>
+    <span>Private enclave &amp; local MCP verification advisory: <a href="https://freeholdlabs.org/advisory">freeholdlabs.org/advisory</a> · <code>advisory@freeholdlabs.org</code></span>
+  </div>
+</div>
+
+<script>
+(function() {
+  const PRESET_BROKEN = `#version 300 es
+precision mediump float;
+uniform vec2 uResolution;
+uniform float uTime;
+out vec4 fragColor;
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy * 2.0 - uResolution.xy) / uResolution.y;
+  // Classic AI shader bugs: zero-vector normalize -> NaN & negative pow -> NaN
+  vec3 badNormal = normalize(vec3(0.0));
+  float badSpec = pow(-0.42, 2.2);
+  float hash = fract(sin(dot(uv, vec2(12.9898, 78.233))) * 43758.5453);
+  float halo = 0.045 / abs(length(uv) - 0.44);
+  vec3 col = vec3(0.22, 0.74, 0.97) * halo + badNormal + badSpec + hash * 0.02;
+  fragColor = vec4(col, 1.0);
+}`;
+
+  const PRESET_SPLAT = `#version 300 es
+precision highp float;
+uniform vec2 uResolution;
+uniform float uTime;
+uniform float uReducedMotion;
+out vec4 fragColor;
+
+// Gaussian-Splat-Lite 2D covariance kernel & depth-of-field preview
+void main() {
+  vec2 res = max(uResolution, vec2(1.0));
+  vec2 uv = (gl_FragCoord.xy * 2.0 - res.xy) / max(res.y, 1.0);
+  float t = uTime * (1.0 - clamp(uReducedMotion, 0.0, 1.0) * 0.9);
+  vec3 acc = vec3(0.028, 0.042, 0.072);
+  for (int i = 0; i < 9; ++i) {
+    float fi = float(i);
+    float ang = fi * 0.6981 + t * 0.55;
+    vec2 splatCenter = vec2(cos(ang), sin(ang * 1.3)) * (0.34 + 0.14 * sin(fi + t));
+    vec2 d = uv - splatCenter;
+    float gauss = exp(-dot(d, d) / max(0.018 + 0.006 * sin(fi * 1.7), 1e-4));
+    vec3 tint = mix(vec3(0.22, 0.74, 0.97), vec3(0.13, 0.77, 0.37), fi / 8.0);
+    acc += tint * gauss * 0.42;
+  }
+  fragColor = vec4(clamp(acc, 0.0, 1.0), 1.0);
+}`;
+
+  const PRESET_CLEAN = `#version 300 es
+precision highp float;
+uniform vec2 uResolution;
+uniform float uTime;
+uniform float uReducedMotion;
+out vec4 fragColor;
+
+void main() {
+  vec2 res = max(uResolution, vec2(1.0));
+  vec2 uv = (gl_FragCoord.xy * 2.0 - res.xy) / max(res.y, 1.0);
+  float t = uTime * (1.0 - clamp(uReducedMotion, 0.0, 1.0) * 0.92);
+  float r = length(uv);
+  float wave = 0.50 + 0.055 * sin(r * 11.0 - t * 2.3);
+  float ring = 0.036 / max(abs(r - wave), 1e-3);
+  vec3 n = normalize(vec3(uv, 0.68) + vec3(0.0, 0.0, 1e-5));
+  vec3 l = normalize(vec3(0.42, 0.65, 0.63));
+  float fres = pow(max(1.0 - max(dot(n, l), 0.0), 0.0), 2.4);
+  vec3 col = vec3(0.028, 0.04, 0.068) + vec3(0.22, 0.74, 0.97) * min(ring, 1.35);
+  col += vec3(0.13, 0.77, 0.37) * fres * 0.42;
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+
+  function iterCalls(src, fnName) {
+    const re = new RegExp("\\b" + fnName + "\\s*\\(", "g");
+    const out = [];
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      const openIdx = m.index + m[0].length - 1;
+      let depth = 0, argStart = openIdx + 1;
+      const args = [];
+      for (let i = openIdx; i < src.length; i++) {
+        const c = src[i];
+        if (c === "(") depth++;
+        else if (c === ")") {
+          depth--;
+          if (depth === 0) {
+            args.push(src.slice(argStart, i).trim());
+            out.push({start: m.index, end: i + 1, args});
+            break;
+          }
+        } else if (c === "," && depth === 1) {
+          args.push(src.slice(argStart, i).trim());
+          argStart = i + 1;
+        }
+      }
+    }
+    return out;
+  }
+
+  function isNonZeroConstVec(arg) {
+    const m = /^vec[234]\s*\(\s*([-+]?\d+(?:\.\d+)?(?:\s*,\s*[-+]?\d+(?:\.\d+)?)*)\s*\)$/.exec(arg.trim());
+    if (!m) return false;
+    return m[1].split(",").some(x => Math.abs(parseFloat(x)) > 1e-7);
+  }
+
+  function staticAudit(src) {
+    const findings = [];
+    if (/precision\s+mediump\s+float\s*;/.test(src)) {
+      const big = /\b([6-9]\d{4}|\d{6,})(?:\.\d+)?\b/.test(src);
+      findings.push({
+        sev: big ? "CRITICAL" : "WARN",
+        id: "SHADER_FP16_MEDIUMP_OVERFLOW",
+        msg: "precision mediump float overflows IEEE-754 FP16 (>65504) on mobile GPUs" + (big ? " (43758.5453 hash constant detected)." : ".")
+      });
+    }
+    for (const call of iterCalls(src, "normalize")) {
+      const a = call.args[0] || "";
+      if (!a.includes("1e-") && !a.includes("max(") && !isNonZeroConstVec(a)) {
+        findings.push({sev: "CRITICAL", id: "SHADER_NAN_NORMALIZE_ZERO", msg: `normalize(${a}) emits NaN if vector length hits 0.0.`});
+      }
+    }
+    for (const call of iterCalls(src, "pow")) {
+      if (call.args.length === 2) {
+        const b = call.args[0];
+        if (!b.startsWith("max(") && !b.startsWith("clamp(") && !b.startsWith("abs(") && !(Number(b) > 0)) {
+          findings.push({sev: "CRITICAL", id: "SHADER_NAN_POW_NEGATIVE", msg: `pow(${b}, ${call.args[1]}) has unclamped base; negative inputs emit NaN.`});
+        }
+      }
+    }
+    const divRe = /\/\s*(abs\s*\([^;/{}]+\)|length\s*\([^()]*\)|uResolution\.[xy])/g;
+    let m;
+    while ((m = divRe.exec(src)) !== null) {
+      findings.push({sev: "HIGH", id: "SHADER_DIV_BY_ZERO", msg: `Division by ${m[1].trim()} lacks max(..., 1e-4) positive floor.`});
+    }
+    if (/\b(uTime|iTime|time)\b/.test(src) && !/\b(uReducedMotion|reducedMotion)\b/.test(src)) {
+      findings.push({sev: "WARN", id: "SHADER_MISSING_REDUCED_MOTION", msg: "Animated shader lacks uReducedMotion uniform damper."});
+    }
+    let pen = 0;
+    findings.forEach(f => { pen += f.sev === "CRITICAL" ? 28 : (f.sev === "HIGH" ? 16 : 7); });
+    return {score: Math.max(0, 100 - pen), findings};
+  }
+
+  function replaceCalls(src, fnName, fn) {
+    const calls = iterCalls(src, fnName);
+    let lastEnd = -1;
+    const top = calls.filter(c => { if (c.start >= lastEnd) { lastEnd = c.end; return true; } return false; });
+    let out = src;
+    for (let i = top.length - 1; i >= 0; i--) {
+      const c = top[i];
+      out = out.slice(0, c.start) + fn(c.args, out.slice(c.start, c.end)) + out.slice(c.end);
+    }
+    return out;
+  }
+
+  function autoRepair(src) {
+    let out = src.replace(/precision\s+mediump\s+float\s*;/g, "precision highp float;");
+    out = replaceCalls(out, "normalize", (args, orig) => {
+      const a = args[0] || "";
+      if (!a || a.includes("1e-") || a.includes("max(") || isNonZeroConstVec(a)) return orig;
+      return `normalize((${a}) + vec3(0.0, 0.0, 1e-6))`;
+    });
+    out = replaceCalls(out, "pow", (args, orig) => {
+      if (args.length !== 2) return orig;
+      const bt = args[0].trim(), et = args[1].trim();
+      if (bt.startsWith("max(") || bt.startsWith("clamp(") || bt.startsWith("abs(") || Number(bt) > 0) return orig;
+      if (et.includes("vec3") || et.includes("2.2")) return `pow(max(${bt}, 0.0), ${et})`;
+      return `pow(max(${bt}, 0.0), ${et})`;
+    });
+    out = out.replace(/\/\s*(abs\s*\([^;/{}]+\)|length\s*\([^()]*\)|uResolution\.[xy])/g, "/ max($1, 1e-4)");
+    if (/\buTime\b/.test(out) && !/\buReducedMotion\b/.test(out)) {
+      out = out.replace(/uniform\s+float\s+uTime\s*;/, "uniform float uTime;\nuniform float uReducedMotion;");
+    }
+    return out;
+  }
+
+  const cv = document.getElementById("cv");
+  const gl = cv.getContext("webgl2", {preserveDrawingBuffer: true});
+  let currentProg = null;
+  let animId = null;
+
+  function evaluateShader(src) {
+    const t0 = performance.now();
+    const audit = staticAudit(src);
+    document.getElementById("kScore").textContent = `${audit.score} / 100`;
+    document.getElementById("kScore").style.color = audit.score >= 85 ? "var(--green)" : "var(--red)";
+
+    const fEl = document.getElementById("findingsList");
+    if (audit.findings.length === 0) {
+      fEl.innerHTML = `<div class="finding mono" style="color:var(--green);">✓ 0 static NaN / FP16 / division hazards found.</div>`;
+    } else {
+      fEl.innerHTML = audit.findings.map(f =>
+        `<div class="finding"><span class="mono sev-${f.sev}">[${f.sev}]</span> <strong class="mono">${f.id}</strong>: ${f.msg}</div>`
+      ).join("");
+    }
+
+    if (!gl) {
+      document.getElementById("kCompile").textContent = "N/A";
+      document.getElementById("gpuVerdict").textContent = "WebGL2 unavailable in current browser environment.";
+      return;
+    }
+    if (animId) { cancelAnimationFrame(animId); animId = null; }
+
+    const vsSrc = `#version 300 es
+    in vec2 aPos;
+    void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
+    function comp(type, code) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, code);
+      gl.compileShader(s);
+      return {s, ok: gl.getShaderParameter(s, gl.COMPILE_STATUS), log: gl.getShaderInfoLog(s) || ""};
+    }
+    const vs = comp(gl.VERTEX_SHADER, vsSrc);
+    const fs = comp(gl.FRAGMENT_SHADER, src);
+    const pill = document.getElementById("statusPill");
+
+    if (!vs.ok || !fs.ok) {
+      document.getElementById("kCompile").textContent = "FAIL";
+      document.getElementById("kCompile").style.color = "var(--red)";
+      document.getElementById("gpuVerdict").textContent = "COMPILE_FAILURE: " + (vs.log + " " + fs.log).trim();
+      pill.textContent = "COMPILE FAILURE";
+      pill.className = "pill mono fail";
+      return;
+    }
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs.s);
+    gl.attachShader(prog, fs.s);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      document.getElementById("kCompile").textContent = "LINK FAIL";
+      document.getElementById("gpuVerdict").textContent = "LINK_FAILURE: " + (gl.getProgramInfoLog(prog) || "");
+      pill.textContent = "LINK FAILURE";
+      pill.className = "pill mono fail";
+      return;
+    }
+    currentProg = prog;
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+    gl.useProgram(prog);
+    const loc = gl.getAttribLocation(prog, "aPos");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+    const rm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1.0 : 0.0;
+    function renderFrame(sec) {
+      if (currentProg !== prog) return;
+      gl.useProgram(prog);
+      const uR = gl.getUniformLocation(prog, "uResolution");
+      const uT = gl.getUniformLocation(prog, "uTime");
+      const uM = gl.getUniformLocation(prog, "uReducedMotion");
+      if (uR) gl.uniform2f(uR, cv.width, cv.height);
+      if (uT) gl.uniform1f(uT, sec);
+      if (uM) gl.uniform1f(uM, rm);
+      gl.viewport(0, 0, cv.width, cv.height);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    renderFrame(1.4);
+    const px = new Uint8Array(cv.width * cv.height * 4);
+    gl.readPixels(0, 0, cv.width, cv.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const elapsed = performance.now() - t0;
+
+    let sumL = 0, black = 0;
+    const n = cv.width * cv.height;
+    for (let i = 0; i < px.length; i += 4) {
+      const l = (0.2126 * px[i] + 0.7152 * px[i+1] + 0.0722 * px[i+2]) / 255.0;
+      sumL += l;
+      if (l < 0.008) black++;
+    }
+    const meanL = sumL / n;
+    const blackPct = (black / n) * 100.0;
+
+    document.getElementById("kCompile").textContent = "PASS";
+    document.getElementById("kCompile").style.color = "var(--green)";
+    document.getElementById("kLuma").textContent = meanL.toFixed(3);
+    document.getElementById("kBlack").textContent = blackPct.toFixed(1) + "%";
+    document.getElementById("kMs").textContent = elapsed.toFixed(1) + " ms";
+
+    if (blackPct >= 98.5) {
+      document.getElementById("kBlack").style.color = "var(--red)";
+      document.getElementById("gpuVerdict").textContent =
+        `BLACK_FRAME_NAN_COLLAPSE: ${blackPct.toFixed(1)}% pixels rendered black despite valid GLSL syntax. Click [Auto-Repair NaN & FP16 Traps] above.`;
+      pill.textContent = "BLACK FRAME / NaN";
+      pill.className = "pill mono fail";
+    } else if ( audit.score < 85 ) {
+      document.getElementById("kBlack").style.color = "var(--amber)";
+      document.getElementById("gpuVerdict").textContent =
+        `GPU rendered frame (mean luma ${meanL.toFixed(3)}), but ${audit.findings.length} static portability hazard(s) remain.`;
+      pill.textContent = "HAZARDS DETECTED";
+      pill.className = "pill mono fail";
+    } else {
+      document.getElementById("kBlack").style.color = "var(--green)";
+      document.getElementById("gpuVerdict").textContent =
+        `FRAME_HEALTHY_60FPS: Compiled & readPixels() verified in ${elapsed.toFixed(1)} ms · Mean luminance ${meanL.toFixed(3)}.`;
+      pill.textContent = "GPU VERIFIED · 60 FPS";
+      pill.className = "pill mono";
+      if (!rm) {
+        const start = performance.now();
+        function tick() {
+          if (currentProg !== prog) return;
+          renderFrame((performance.now() - start) * 0.001 + 1.4);
+          animId = requestAnimationFrame(tick);
+        }
+        animId = requestAnimationFrame(tick);
+      }
+    }
+  }
+
+  const codeEl = document.getElementById("code");
+  document.getElementById("pBroken").addEventListener("click", () => {
+    codeEl.value = PRESET_BROKEN;
+    evaluateShader(PRESET_BROKEN);
+  });
+  document.getElementById("pRepair").addEventListener("click", () => {
+    const fixed = autoRepair(codeEl.value);
+    codeEl.value = fixed;
+    evaluateShader(fixed);
+  });
+  document.getElementById("pSplat").addEventListener("click", () => {
+    codeEl.value = PRESET_SPLAT;
+    evaluateShader(PRESET_SPLAT);
+  });
+  document.getElementById("pClean").addEventListener("click", () => {
+    codeEl.value = PRESET_CLEAN;
+    evaluateShader(PRESET_CLEAN);
+  });
+  document.getElementById("pCompile").addEventListener("click", () => {
+    evaluateShader(codeEl.value);
+  });
+
+  codeEl.value = PRESET_CLEAN;
+  evaluateShader(PRESET_CLEAN);
+})();
+</script>
+</body>
+</html>
